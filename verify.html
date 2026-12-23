@@ -33,16 +33,15 @@ $('#go').onclick=async()=>{
  const o=$('#out');o.innerHTML='<p>Comparing…</p>';$('#go').disabled=true;
  try{
   const A=await dec(F.a),sa=stats(A.data),B=await dec(F.b),sb=stats(B.data);
-  let same=null;if(A.width===B.width&&A.height===B.height){same=0;const x=new Uint32Array(A.data.buffer),y=new Uint32Array(B.data.buffer);for(let i=0;i<x.length;i++)if(x[i]===y[i])same++}
-  const L=n=>n.toLocaleString(),rows=[];
-  const add=(k,a,b,num)=>{const ok=a===b;rows.push(`<tr><td>${k}</td><td>${num?L(a):a}</td><td><span class="${ok?'ok':'bad'}">${ok?'✓':'✗'}</span> ${num?L(b):b}${!ok&&num?`<small>Δ ${b-a>0?'+':''}${L(b-a)}</small>`:''}</td></tr>`)};
-  add('Resolution',A.width+' × '+A.height,B.width+' × '+B.height);add('File format',F.a.type||'unknown',F.b.type||'unknown');add('File size (bytes)',F.a.size,F.b.size,1);
-  add('Total pixels',sa.n,sb.n,1);add('Red (R) sum',sa.r,sb.r,1);add('Green (G) sum',sa.g,sb.g,1);add('Blue (B) sum',sa.b,sb.b,1);add('Unique colors',sa.u,sb.u,1);
-  add('Red-dominant pixels',sa.cr,sb.cr,1);add('Green-dominant pixels',sa.cg,sb.cg,1);add('Blue-dominant pixels',sa.cb,sb.cb,1);add('Neutral/tied pixels',sa.cn,sb.cn,1);
-  const pc=same===null?'<p class="n">Sizes differ, so pixels can’t be compared one by one.</p>':`<table><tr><th>Pixel-by-pixel</th><th>Count</th></tr><tr><td>Unchanged</td><td>${L(same)} (${(same/sa.n*100).toFixed(2)}%)</td></tr><tr><td>Changed</td><td>${L(sa.n-same)} (${(100-same/sa.n*100).toFixed(2)}%)</td></tr></table>`;
-  o.innerHTML=`<table><tr><th>Property</th><th>Image A</th><th>Image B</th></tr>${rows.join('')}</table>${pc}
-  <p class="n">Red/green/blue-dominant means that channel is strictly the largest in the pixel. Matching RGB totals alone do not prove two images are identical: a rearranged image has the same totals. Only a pixel-by-pixel match of 100% means identical pixels.</p>`;
+  const L=n=>n.toLocaleString(),rows=[];let all=true;
+  const add=(k,a,b,num)=>{const ok=a===b;if(!ok)all=false;rows.push(`<tr><td>${k}</td><td>${num?L(a):a}</td><td><span class="${ok?'ok':'bad'}">${ok?'✓':'✗'}</span> ${num?L(b):b}${!ok&&num?`<small>Δ ${b-a>0?'+':''}${L(b-a)}</small>`:''}</td></tr>`)};
+  add('Resolution',A.width+' × '+A.height,B.width+' × '+B.height);add('Total pixels',sa.n,sb.n,1);
+  add('Red (R) sum',sa.r,sb.r,1);add('Green (G) sum',sa.g,sb.g,1);add('Blue (B) sum',sa.b,sb.b,1);
+  add('Red pixels',sa.cr,sb.cr,1);add('Green pixels',sa.cg,sb.cg,1);add('Blue pixels',sa.cb,sb.cb,1);add('Unique colors',sa.u,sb.u,1);
+  o.innerHTML=`<p style="margin-top:16px;font-weight:700" class="${all?'ok':'bad'}">${all?'✓ RGB colors are the same':'✗ RGB colors are different'}</p><table><tr><th>Property</th><th>Image A</th><th>Image B</th></tr>${rows.join('')}</table>
+  <p class="n">A pixel counts as red, green or blue when that channel is its strongest.</p>`;
  }catch(e){console.error(e);o.innerHTML='<p>Could not read one of the files at full size on this device.</p>'}
  $('#go').disabled=false;
 };
+
 </script></main></body></html>

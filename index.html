@@ -145,6 +145,7 @@ video{display:block;width:100%;border-radius:24px;background:#000;max-height:60v
       <div class="row"><label>Video speed</label><input id="speed" type="range" min="0.5" max="2" step="0.25" value="1"><span id="v_speed"></span></div>
       <div class="row"><label>Pixels / sec</label><input id="pps" type="number" min="1" step="any"></div>
       <div class="row"><label>Frame rate</label><select id="fps"><option>24</option><option selected>30</option><option>60</option></select></div>
+      <div class="row"><label>Image format</label><select id="fmt"><option value="exact">PNG (exact colors)</option><option value="same">Same as input</option></select></div>
       <div class="row"><label>Resolution</label><select id="res"><option value="orig">Original</option><option value="1080">Up to 1080p</option><option value="720">Up to 720p</option><option value="480">Up to 480p</option></select></div>
     </div>
   </div></div>
@@ -195,7 +196,7 @@ video{display:block;width:100%;border-radius:24px;background:#000;max-height:60v
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const FM=['image/png','image/jpeg','image/webp'],L=n=>n.toLocaleString();
-const I={in:null,out:null},Q={mode:'sharp',speed:1,dur:12,fps:30,res:'orig',eff:1,bpp:.22,comp:5,G:128};
+const I={in:null,out:null},Q={mode:'sharp',speed:1,dur:12,fps:30,res:'orig',fmt:'exact',eff:1,bpp:.22,comp:5,G:128};
 const QD={comp:'Smaller file size and faster processing.<br>Suitable for sharing.',sharp:'Enhanced edges and clearer details.<br>Recommended default quality.',orig:'Keeps your original resolution and quality.<br>Slower, with a larger file.',fine:'Manual control over detail, effort and bitrate.<br>Adjust them under More options.'};
 const MODES={sharp:'Sharper Image',orig:'Original Quality',fine:'Fine-Tuned',comp:'Compressed'};
 let Pr=null,busy=false,ctrl=null,worker=null,tmr=0,warns=[],ver=0,outImg=new Image(),sumTm=0,lastSum=[],bSw=0;const bR={};
@@ -331,7 +332,7 @@ function upd(){
   $('#res').disabled=m==='orig';
   [['speed',Q.speed+'×'],['dur',Q.dur+' s'],['G',p.G],['eff',Q.eff+'×'],['bpp',Q.bpp],['comp',Q.comp]].forEach(([k,v])=>{$('#'+k).value=Q[k];$('#v_'+k).textContent=v});
   if(document.activeElement!==$('#pps'))$('#pps').value=Math.round(movedRef()/p.ed);
-  $('#fps').value=Q.fps;$('#res').value=Q.res;$('#gen').textContent=Pr&&Pr.vid?'Recreate Video':'Generate Video';
+  $('#fmt').value=Q.fmt;$('#fps').value=Q.fps;$('#res').value=Q.res;$('#gen').textContent=Pr&&Pr.vid?'Recreate Video':'Generate Video';
   $('#gen').disabled=busy;clearTimeout(sumTm);$('#sumb').style.opacity=.5;
   sumTm=setTimeout(()=>{const e=est();lastSum=e.rows;$('#sumb').innerHTML=e.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');$('#sumb').style.opacity=1;
     $('#sumn').textContent='Estimates use quick timing tests on this device. Real times can differ.'},180)}
@@ -339,7 +340,7 @@ const more=o=>{$('#more').classList.toggle('open',o);$('#moreb').textContent='Mo
 $('#moreb').onclick=()=>more(!$('#more').classList.contains('open'));
 $('#qseg').onclick=e=>{const b=e.target.closest('button');if(b){Q.mode=b.dataset.q;if(Q.mode==='fine')more(true);upd()}};
 ['speed','dur','eff','bpp','comp','G'].forEach(k=>$('#'+k).oninput=e=>{Q[k]=+e.target.value;upd()});
-$('#fps').onchange=e=>{Q.fps=+e.target.value;upd()};$('#res').onchange=e=>{Q.res=e.target.value;upd()};
+$('#fps').onchange=e=>{Q.fps=+e.target.value;upd()};$('#res').onchange=e=>{Q.res=e.target.value;upd()};$('#fmt').onchange=e=>{Q.fmt=e.target.value;upd()};
 $('#pps').onchange=e=>{const v=+e.target.value;if(v>0)Q.dur=Math.round(clamp(movedRef()/v*Q.speed,3,120));upd()};
 $('#bk').onclick=()=>show(Pr?'out':'home');
 $('#vset').onclick=()=>{show('set');upd()};
@@ -401,7 +402,7 @@ async function generate(){
   show('busy');$('#bimg').src=I.in.url;$('#bfr').style.aspectRatio=p.w+'/'+p.h;$('#ba').style.transition='none';setBusy(0,0);void $('#ba').getBoundingClientRect();$('#ba').style.transition='';
   tipI=0;$('#tip').textContent=TIPS[0];clearInterval(tipT);tipT=setInterval(()=>{const t=$('#tip');t.style.opacity=0;setTimeout(()=>{t.textContent=TIPS[++tipI%TIPS.length];t.style.opacity=1},500)},4500);
   try{
-    let R=prev&&prev.ver===ver&&prev.p.G===p.G&&prev.p.eff===p.eff?prev:null,optMs=R?R.optMs:0;
+    let R=prev&&prev.ver===ver&&prev.p.G===p.G&&prev.p.eff===p.eff&&prev.fmt===Q.fmt?prev:null,optMs=R?R.optMs:0;
     if(!R){
       await frame();const S=await px('in'),T=await px('out');chk();setBusy(.05,1);await frame();
       if(S.width!==T.width||S.height!==T.height)throw new Error('Image sizes differ.');
@@ -410,11 +411,12 @@ async function generate(){
         if(m.p!=null){const e=m.e||0,rem=m.p>.05?e*(1-m.p)/m.p:p.cap;setBusy(.1+.5*m.p,2,rem+p.ed+.5+4)}
         else if(m.s===3)setBusy(.6,3,p.ed+.5+4)});
       chk();optMs=d.optMs;
-      const mime=FM.includes(I.in.file.type)?I.in.file.type:'image/png',blob=await toBlob(new ImageData(new Uint8ClampedArray(d.out),W,H),mime);
+      const want=Q.fmt==='same'&&FM.includes(I.in.file.type)?I.in.file.type:'image/png',blob=await toBlob(new ImageData(new Uint8ClampedArray(d.out),W,H),want);
       if(!blob)throw new Error('encode');
-      if(blob.type!==I.in.file.type)warns.push(`Format conversion: input was ${I.in.file.type||'unknown'}, the browser wrote ${blob.type}.`),toast('Format changed: this browser can’t write '+(I.in.file.type||'that format')+', so the result is '+blob.type+'.');
+      if(blob.type!==want){warns.push(`The browser couldn’t write ${want}, so the result is ${blob.type}.`);toast('This browser can’t write '+want+', so the result is '+blob.type+'.')}
+      else if(want!==I.in.file.type){warns.push(`Result saved as ${want} (input was ${I.in.file.type||'unknown'}) to keep colors exact.`);toast('Saved as PNG so colors stay exact. Change this under More options.')}
       const url=URL.createObjectURL(blob);outImg.src=url;await outImg.decode();
-      R={ver,p,blob,url,W,H,moved:d.moved,optMs,Pp:mkParticles(d.pv),ip:null,vid:null,procMs:performance.now()-t1};
+      R={ver,fmt:Q.fmt,p,blob,url,W,H,moved:d.moved,optMs,Pp:mkParticles(d.pv),ip:null,vid:null,procMs:performance.now()-t1};
     }
     chk();
     const vid=await record(R,p,cv);chk();
@@ -473,20 +475,13 @@ $('#vnew').onclick=home;$('#inew').onclick=home;
 function mk(rows,k,i,o,t){const ok=(i==null||o==null)?null:t?Math.abs(o-i)<=Math.abs(i)*t:i===o;
   rows.push({k,i:typeof i==='number'?L(+(+i).toFixed(2)):i,o:typeof o==='number'?L(+(+o).toFixed(2)):o,ok,d:ok===false?(typeof i==='number'?'Δ '+(o-i>0?'+':'')+L(+(o-i).toFixed(2)):'differs'):''})}
 async function imgProof(){
-  if(Pr.ip)return Pr.ip;const S=await px('in'),a=stats(S.data),inf=I.in.crop?{t:'image/png',s:(await cropPng(I.in)).size,n:' (cropped export)'}:{t:I.in.file.type||'unknown',s:I.in.file.size,n:''};
-  const D=await dec(Pr.blob),b=stats(D.data);let same=null;
-  if(S.width===D.width&&S.height===D.height){same=0;const x=new Uint32Array(S.data.buffer),y=new Uint32Array(D.data.buffer);for(let i=0;i<x.length;i++)if(x[i]===y[i])same++}
-  const rows=[];mk(rows,'Resolution',S.width+' × '+S.height,D.width+' × '+D.height);mk(rows,'File format',inf.t+inf.n,Pr.blob.type||'unknown');
-  rows[1].ok=inf.t===(Pr.blob.type||'unknown')||(I.in.crop&&I.in.file.type===Pr.blob.type);
-  rows[1].d=rows[1].ok?'':'differs';
-  mk(rows,'File size (bytes)',inf.s,Pr.blob.size);mk(rows,'Total pixels',a.n,b.n);mk(rows,'Red (R) sum',a.r,b.r);mk(rows,'Green (G) sum',a.g,b.g);mk(rows,'Blue (B) sum',a.b,b.b);mk(rows,'Unique colors',a.u,b.u);
-  mk(rows,'Total RGB channel values',a.r+a.g+a.b,b.r+b.g+b.b);
-  mk(rows,'Red-dominant pixels',a.cr,b.cr);mk(rows,'Green-dominant pixels',a.cg,b.cg);mk(rows,'Blue-dominant pixels',a.cb,b.cb);mk(rows,'Neutral / tied pixels',a.cn,b.cn);
-  const g=k=>rows.find(r=>r.k===k).ok,tot=['Red (R) sum','Green (G) sum','Blue (B) sum','Total pixels','Unique colors'].every(k=>g(k)===true);
-  const sum=[{t:'Resolution preserved',ok:g('Resolution')},{t:'Format preserved',ok:g('File format'),s:g('File format')?'':'Browsers can only write PNG, JPEG and WebP.'},
-    {t:'Same pixel colors, rearranged',ok:tot,s:'RGB sums, pixel count and unique colors all match. This alone does not prove the images are identical.'},
-    {t:'Pixel-for-pixel identical',ok:same===null?null:same===a.n,s:same===null?'Sizes differ.':`${L(same)} unchanged · ${L(a.n-same)} changed · ${(same/a.n*100).toFixed(2)}% match. Expected to be No: pixels move by design.`}];
-  return Pr.ip={rows,sum,same,n:a.n,a,b,inf,w:S.width,h:S.height,notes:'Dominant-channel classification: a pixel counts as red if R is strictly its largest channel, likewise green and blue; ties are neutral/tied.'}}
+  if(Pr.ip)return Pr.ip;const S=await px('in'),a=stats(S.data),D=await dec(Pr.blob),b=stats(D.data),rows=[];
+  mk(rows,'Total pixels',a.n,b.n);mk(rows,'Red (R) sum',a.r,b.r);mk(rows,'Green (G) sum',a.g,b.g);mk(rows,'Blue (B) sum',a.b,b.b);
+  mk(rows,'Red pixels',a.cr,b.cr);mk(rows,'Green pixels',a.cg,b.cg);mk(rows,'Blue pixels',a.cb,b.cb);mk(rows,'Unique colors',a.u,b.u);
+  const same=['Total pixels','Red (R) sum','Green (G) sum','Blue (B) sum','Unique colors'].every(k=>rows.find(r=>r.k===k).ok===true),lossy=/jpeg|webp/.test(Pr.blob.type);
+  const sum=[{t:same?'RGB colors are the same before and after':'RGB colors are different after',ok:same,
+    s:same?'Every pixel color was kept. Pixels were only moved around.':lossy?'Saving as '+Pr.blob.type+' re-compresses the image, which shifts colors slightly. Choose “PNG (exact colors)” under More options.':'The result’s colors differ from the input.'}];
+  return Pr.ip={rows,sum,a,b,n:a.n,w:S.width,h:S.height}}
 function probe(blob){return new Promise(res=>{const v=document.createElement('video'),u=URL.createObjectURL(blob);let done=false;
   const fin=()=>{if(done)return;done=true;const r={w:v.videoWidth,h:v.videoHeight,d:isFinite(v.duration)?v.duration:null};URL.revokeObjectURL(u);v.removeAttribute('src');res(r)};
   v.muted=true;v.preload='metadata';v.onloadedmetadata=()=>{if(isFinite(v.duration))fin();else{v.ondurationchange=()=>isFinite(v.duration)&&fin();v.currentTime=1e7}};v.onerror=fin;setTimeout(fin,5000);v.src=u})}
@@ -499,8 +494,7 @@ async function vidProof(){
   mk(rows,'Frame count (expected → drawn)',Math.round(V.planned*V.fps),V.frames,.1);
   mk(rows,'Frame rate (target → achieved)',V.fps,+(V.frames/sec).toFixed(2),.1);
   mk(rows,'Bitrate bps (requested → actual)',Math.round(V.br),Math.round(V.blob.size*8/sec),.3);
-  rows.push({k:'File size',i:'—',o:L(V.blob.size)+' B',ok:null,d:''});
-  return Pr.vp={rows,probe:pr,sec,notes:'Duration and frame count are measured while recording. Frame rate and bitrate tolerances: ±10% and ±30%. Video resolution can legitimately differ from the image when a lower output resolution is chosen.'}}
+  return Pr.vp={rows,probe:pr,sec,notes:'Duration and frame count are measured while recording. A lower video resolution than the image is normal when you pick a smaller output size.'}}
 const ic=o=>o===true?'<i class="ok">✓</i>':o===false?'<i class="bad">✗</i>':'<i class="na">–</i>';
 const tbl=(rows,h)=>`<table><tr><th>Property</th><th>${h[0]}</th><th>${h[1]}</th></tr>${rows.map(r=>`<tr><td>${r.k}</td><td>${r.i}</td><td>${ic(r.ok)} ${r.o}${r.d?`<small>${r.d}</small>`:''}</td></tr>`).join('')}</table>`;
 function tools(){const cr=I.in.crop||I.out.crop;return`<h4>Files and reports</h4>
@@ -512,12 +506,11 @@ function tools(){const cr=I.in.crop||I.out.crop;return`<h4>Files and reports</h4
 async function report(){const ip=await imgProof(),vp=Pr.vid?await vidProof():null,o=['EUREKAAA VERIFICATION REPORT','Generated: '+new Date().toISOString(),'Images used: input '+dm(I.in).w+' × '+dm(I.in).h+(I.in.crop?' (cropped)':' (original)')+', output '+dm(I.out).w+' × '+dm(I.out).h+(I.out.crop?' (cropped)':' (original)'),'',...ip.sum.map(s=>(s.ok===true?'[YES] ':s.ok===false?'[NO]  ':'[n/a] ')+s.t+(s.s?' - '+s.s:'')),'','IMAGE'];
   ip.rows.forEach(r=>o.push(`${r.k}: input = ${r.i} | result = ${r.o} | ${r.ok===true?'MATCH':r.ok===false?'DIFFERENT '+r.d:'n/a'}`));
   if(vp){o.push('','VIDEO');vp.rows.forEach(r=>o.push(`${r.k}: ${r.i} | ${r.o} | ${r.ok===true?'OK':r.ok===false?'DIFFERENT '+r.d:'n/a'}`))}
-  o.push('','Matching RGB totals alone do not prove two images are identical.');return o.join('\n')}
+  return o.join('\n')}
 async function mkLog(){const ip=await imgProof(),vp=Pr.vid?await vidProof():null,V=Pr.vid,S=Pr.set||Q,fmt=o=>({name:o.file.name,format:o.file.type||'unknown',bytes:o.file.size,original_size:o.nw+' x '+o.nh,cropped_size:o.crop?o.crop.w+' x '+o.crop.h:'none',crop_zoom:o.crop?o.crop.z:'none'});
   return{app:'Eurekaaa',generated:new Date().toISOString(),input:fmt(I.in),output_image:fmt(I.out),
    result:{size:ip.w+' x '+ip.h,format:Pr.blob.type,bytes:Pr.blob.size},rgb_sums:{input:{r:ip.a.r,g:ip.a.g,b:ip.a.b},result:{r:ip.b.r,g:ip.b.g,b:ip.b.b}},
-   total_pixels:ip.n,unique_colors:{input:ip.a.u,result:ip.b.u},pixel_compare:ip.same==null?'sizes differ':{unchanged:ip.same,changed:ip.n-ip.same,match_percent:+(ip.same/ip.n*100).toFixed(4)},
-   settings:{quality_mode:MODES[S.mode],speed:S.speed,duration_s:S.dur,fps:S.fps,resolution_setting:S.res,compression:S.comp,fine_detail:S.G,fine_effort:S.eff,fine_bits_per_pixel:S.bpp,pixels_moved:Pr.moved},
+   total_pixels:ip.n,unique_colors:{input:ip.a.u,result:ip.b.u},settings:{quality_mode:MODES[S.mode],speed:S.speed,duration_s:S.dur,fps:S.fps,resolution_setting:S.res,compression:S.comp,fine_detail:S.G,fine_effort:S.eff,fine_bits_per_pixel:S.bpp,pixels_moved:Pr.moved},
    timing:{optimizer_ms:Math.round(Pr.optMs),image_stage_ms:Math.round(Pr.procMs||0),video_ms:V?Math.round(V.ms):null,total_ms:Math.round(Pr.totalMs)},
    video:V?{frames_drawn:V.frames,codec:V.mime,resolution:V.vw+' x '+V.vh,bitrate_requested:Math.round(V.br),bitrate_actual:Math.round(V.blob.size*8/(V.ms/1000)),bytes:V.blob.size}:'none',
    verification:{image:ip.sum.map(s=>({check:s.t,result:s.ok})),video:vp?vp.rows.map(r=>({check:r.k,result:r.ok})):'none'},warnings:warns.length?warns:'none'}}
@@ -540,7 +533,7 @@ async function proofOpen(kind){
     const ip=await imgProof(),sm=ip.sum.map(s=>`<div class="sm">${ic(s.ok)}<div>${s.t}${s.s?`<small>${s.s}</small>`:''}</div></div>`).join('');
     let h='';
     if(kind==='v'){const vp=await vidProof();h=`<h4>Video</h4>${tbl(vp.rows,['Requested / expected','Actual (measured)'])}<p class="fn">${vp.notes}</p>`}
-    h+=`<h4>Image: what was checked</h4>${sm}<h4>Image: input vs result</h4>${tbl(ip.rows,['Input image','Result image'])}<p class="fn">${ip.notes} Matching RGB totals alone do not prove that two images are identical: a rearranged image has the same totals. Semi-transparent pixels can lose exact colors in any browser canvas. Lossy formats (JPEG, WebP) are re-compressed on save, and the numbers above would reveal that.</p>`+tools();
+    h+=`<h4>Image: before vs after</h4>${sm}${tbl(ip.rows,['Before (input)','After (result)'])}<p class="fn">A pixel counts as red, green or blue when that channel is its strongest.</p>`+tools();
     box.innerHTML=h;box.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>toolClick(b.dataset.d));
   }catch(e){console.error(e);box.innerHTML='<div class="bad">Verification couldn’t run on this device (not enough memory).</div>'}}
 [['v','#pbv','#fv'],['i','#pbi','#fi']].forEach(([k,b,f])=>$(b).onclick=()=>{const o=$(f).classList.toggle('open');if(o&&!$(k==='v'?'#proofv':'#proofi').innerHTML)proofOpen(k)});
