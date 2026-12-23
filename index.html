@@ -109,6 +109,10 @@ video{display:block;width:100%;border-radius:24px;background:#000;max-height:60v
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .credit{margin:28px 0 0;text-align:center;font-size:13px;color:var(--mut)}.credit a{color:var(--ac);text-decoration:none;font-weight:600}
+#gc{position:absolute;inset:0;width:100%;height:100%;border-radius:26px;opacity:0;pointer-events:none;touch-action:none;transition:opacity .8s}
+.bfr.game #gc{opacity:1;pointer-events:auto}.bfr.game img{opacity:0}.bfr img{transition:opacity .8s}.bfr svg,.bfr .bp{pointer-events:none}
+.bfr.g34{aspect-ratio:3/4;width:min(100%,360px,39vh)}.ld{display:none}
+.bfr.game .ld{display:inline}.bfr.game .bp{place-items:start end;padding:12px 16px;font-size:15px;color:#10244A}.bfr.game .bp small{font-size:13px}
 </style>
 </head>
 <body>
@@ -155,7 +159,8 @@ video{display:block;width:100%;border-radius:24px;background:#000;max-height:60v
 
 <section id="busy" class="view">
   <div class="bwrap"><div style="width:100%">
-    <div class="bfr" id="bfr"><img id="bimg" alt=""><svg><rect class="bt" width="100%" height="100%" rx="26" pathLength="100"/><rect class="ba" id="ba" width="100%" height="100%" rx="26" pathLength="100"/></svg><div class="bp"><span><span id="bpc">0</span><small>%</small></span></div></div>
+    <div class="bfr" id="bfr"><img id="bimg" alt=""><svg><rect class="bt" width="100%" height="100%" rx="26" pathLength="100"/><rect class="ba" id="ba" width="100%" height="100%" rx="26" pathLength="100"/></svg><div class="bp"><span><span class="ld">Loading </span><span id="bpc">0</span><small>%</small></span></div><canvas id="gc" aria-label="Ball Brick Shooter game"></canvas></div>
+    <div class="act" id="gbar" hidden><button id="gpause">⏸ Pause</button><button id="gview" disabled>View photo</button></div>
     <div class="bs" id="bst">Preparing images</div><div class="be" id="beta"></div>
     <div class="chips" id="chips"></div><div class="tip" id="tip"></div>
     <button class="lnk" id="cancel" style="color:var(--bad)">Cancel</button>
@@ -191,13 +196,14 @@ video{display:block;width:100%;border-radius:24px;background:#000;max-height:60v
   <div class="act"><button id="ccancel">Cancel</button><button id="cok" class="pri">Confirm crop</button></div>
 </div></div>
 <div class="modal" id="cfm"><div class="sheet"><b>Recreate video?</b><p class="info">The previous video stays available until the new one is ready.</p><table><tbody id="cfmb"></tbody></table><div class="act"><button id="cfn">Cancel</button><button id="cfy" class="pri">Start rendering</button></div></div></div>
+<div class="modal" id="gdone"><div class="sheet" style="text-align:center"><b style="font-size:20px">Photo generated!</b><p class="info">See photo or play some more?</p><div class="act"><button id="gsee" class="pri">See Photo</button><button id="gmore">Play More</button></div></div></div>
 <div id="toast" role="status"></div>
 
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const FM=['image/png','image/jpeg','image/webp'],L=n=>n.toLocaleString();
 const I={in:null,out:null},Q={mode:'sharp',speed:1,dur:12,fps:30,res:'orig',fmt:'exact',eff:1,bpp:.22,comp:5,G:128};
-const QD={comp:'Smaller file size and faster processing.<br>Suitable for sharing.',sharp:'Enhanced edges and clearer details.<br>Recommended default quality.',orig:'Keeps your original resolution and quality.<br>Slower, with a larger file.',fine:'Manual control over detail, effort and bitrate.<br>Adjust them under More options.'};
+const QD={comp:'Smaller file size and faster processing.<br>Suitable for sharing.',sharp:'Enhanced edges and clearer details.<br>Recommended default quality.',orig:'Keeps your original resolution and quality.<br>Slower, larger file. Mini-game while you wait.',fine:'Manual control over detail, effort and bitrate.<br>Adjust them under More options.'};
 const MODES={sharp:'Sharper Image',orig:'Original Quality',fine:'Fine-Tuned',comp:'Compressed'};
 let Pr=null,busy=false,ctrl=null,worker=null,tmr=0,warns=[],ver=0,outImg=new Image(),sumTm=0,lastSum=[],bSw=0;const bR={};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -399,7 +405,7 @@ function mkParticles(pv){const{GW,GH,ex,ey,col}=pv,k=GW*GH,sx=new Float32Array(k
 async function generate(){
   if(busy)return;busy=true;ctrl={cancel:false};warns=[];
   const p=P(),T0=performance.now(),cv=document.createElement('canvas'),prev=Pr;
-  show('busy');$('#bimg').src=I.in.url;$('#bfr').style.aspectRatio=p.w+'/'+p.h;$('#ba').style.transition='none';setBusy(0,0);void $('#ba').getBoundingClientRect();$('#ba').style.transition='';
+  show('busy');$('#bimg').src=I.in.url;gStop();const bf=$('#bfr');bf.style.aspectRatio=Q.mode==='orig'?'':p.w+'/'+p.h;if(Q.mode==='orig'){bf.classList.add('g34');gTimer=setTimeout(()=>{if(busy&&!ctrl.cancel)gStart()},3000)}$('#cancel').hidden=false;$('#ba').style.transition='none';setBusy(0,0);void $('#ba').getBoundingClientRect();$('#ba').style.transition='';
   tipI=0;$('#tip').textContent=TIPS[0];clearInterval(tipT);tipT=setInterval(()=>{const t=$('#tip');t.style.opacity=0;setTimeout(()=>{t.textContent=TIPS[++tipI%TIPS.length];t.style.opacity=1},500)},4500);
   try{
     let R=prev&&prev.ver===ver&&prev.p.G===p.G&&prev.p.eff===p.eff&&prev.fmt===Q.fmt?prev:null,optMs=R?R.optMs:0;
@@ -419,16 +425,17 @@ async function generate(){
       R={ver,fmt:Q.fmt,p,blob,url,W,H,moved:d.moved,optMs,Pp:mkParticles(d.pv),ip:null,vid:null,procMs:performance.now()-t1};
     }
     chk();
-    const vid=await record(R,p,cv);chk();
+    GM.fps=15;const vid=await record(R,p,cv);GM.fps=30;chk();
     setBusy(.96,6);await frame();
     if(prev&&prev!==R){if(prev.vid)URL.revokeObjectURL(prev.vid.url);URL.revokeObjectURL(prev.url)}
     else if(R.vid)URL.revokeObjectURL(R.vid.url);
     R.vid=vid;R.p=p;R.set={...Q};R.totalMs=performance.now()-T0;R.vp=null;Pr=R;
-    setBusy(1,6);await wait(350);fillOut();
+    setBusy(1,6);await wait(350);
+    if(GM.on){GM.paused=true;$('#gpause').textContent='▶ Resume';$('#gview').disabled=false;$('#cancel').hidden=true;$('#gdone').classList.add('on')}else fillOut();
   }catch(e){
     if(e.message==='cancel')toast('Cancelled. '+(prev&&prev.vid?'Your previous video is still available.':''));
     else{console.error(e);warns.push('Error: '+e.message);toast('This device couldn’t finish at this size. Nothing was resized or changed. Try Compressed mode or a smaller crop.')}
-    cv.width=0;if(prev)Pr=prev;show(Pr&&Pr.vid?'out':'set');upd()
+    gStop();cv.width=0;if(prev)Pr=prev;show(Pr&&Pr.vid?'out':'set');upd()
   }finally{busy=false;clearInterval(tipT);if(worker)worker.terminate();worker=null;$('#gen').disabled=false}
 }
 const MIMES=['video/mp4;codecs=avc1.640028','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -455,9 +462,111 @@ function record(R,p,cv){return new Promise((res,rej)=>{
     raf=requestAnimationFrame(loop)};
   setBusy(.66,4,p.ed+3);draw(0);mr.start(500);raf=requestAnimationFrame(loop)})}
 
+/* ---------- Ball Brick Shooter (Original quality only) ---------- */
+const gc=$('#gc'),gx=gc.getContext('2d'),GS=((navigator.deviceMemory||4)<=4)?1:1.5;
+gc.width=360*GS;gc.height=480*GS;
+const gez=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,gob=t=>1+2.7*Math.pow(t-1,3)+1.7*Math.pow(t-1,2);
+const GM={on:false,paused:false,fps:30,raf:0,last:0,drag:false};let gTimer=0;
+const mood=(c,st,s)=>{c.st=st;c.lock=s},say=t=>{GM.msg=t;GM.mt=2};
+function gReset(stand){
+  const br=[];for(let r=0;r<3;r++)for(let c=0;c<6;c++)br.push({x:36+c*48,y:70+r*20,w:44,h:16,vx:0,vy:0,st:'wall',col:['#E07A5F','#F2CC8F','#81B29A'][r]});
+  Object.assign(GM,{br,ball:null,bx:180,tx:180,aim:180,dip:0,dv:0,miss:0,bonus:0,side:0,phase:stand?'play':'intro',pt:0,touch:-9,next:.8,
+    L:{x:stand?56:-30,st:'walk',t:0,lock:0,away:0},R:{x:stand?304:390,st:'walk',t:0,lock:0,away:0},plat:stand?1:0,rope:stand?1:0,conf:[],msg:'',mt:0,start:null});
+  if(stand)say('Drag the bouncer to catch the balls')}
+function confetti(n,x,y){const cs=['#FF5D5D','#FFD166','#06D6A0','#4D96FF','#FF8FAB'];for(let i=0;i<n;i++)GM.conf.push({x,y,vx:(Math.random()-.5)*160,vy:-80-Math.random()*140,r:Math.random()*6,c:cs[i%5]})}
+function gUpdate(dt){
+  const G=GM,now=performance.now()/1000;G.pt+=dt;G.L.t+=dt;G.R.t+=dt;G.mt-=dt;
+  for(const c of[G.L,G.R])if(c.lock>0)c.lock-=dt;
+  G.conf.forEach(p=>{p.vy+=260*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=dt*6});G.conf=G.conf.filter(p=>p.y<500);
+  G.dv+=(-140*G.dip-14*G.dv)*dt;G.dip+=G.dv*dt;
+  if(G.phase==='intro'){const p=G.pt,w=gez(Math.min(1,Math.max(0,(p-1.4)/1.8)));
+    G.plat=gez(Math.min(1,p));G.rope=gez(Math.min(1,Math.max(0,(p-.8)/1)));G.L.x=-30+86*w;G.R.x=390-86*w;G.L.st=G.R.st=w<1?'walk':'hold';
+    if(p>=3.3){G.phase='play';G.pt=0;G.next=.6;say('Drag the bouncer to catch the balls')}return}
+  for(const b of G.br)if(b.st==='fall'){b.vy+=900*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;const cx=b.x+b.w/2,left=cx<84;
+    if((left||cx>276)&&b.y+b.h>=430&&b.vy>0){const n=G.br.filter(o=>o.st==='rest'&&(o.x<84)===left).length;b.st='rest';b.vx=b.vy=0;b.x=left?20:296;b.y=430-b.h*(n+1)}else if(b.y>520)b.st='gone'}
+  if(G.phase==='play'){
+    G.player=now-G.touch<2.5;
+    if(G.player)G.bx+=(G.tx-G.bx)*Math.min(1,dt*16);else{const d=(G.ball?G.aim:180)-G.bx;G.bx+=Math.max(-150*dt,Math.min(150*dt,d))}
+    G.bx=Math.max(56,Math.min(304,G.bx));
+    for(const c of[G.L,G.R])if(!(c.lock>0))c.st=G.player?'idle':'hold';
+    if(!G.ball){G.next-=dt;if(G.next<=0)gSpawn()}else gBall(dt);
+    if(G.br.every(b=>b.st!=='wall')&&!G.ball){G.phase='win';G.pt=0;G.msg='';G.start=G.br.map(b=>({x:b.x,y:b.y,w:b.w,h:b.h,gone:b.st==='gone'}))}
+  }else if(G.phase==='win'){const p=G.pt;G.rope=gez(Math.max(0,1-p));
+    G.br.forEach((b,i)=>{const s=G.start[i],k=Math.min(1,Math.max(0,(p-1-i*.05)/.9)),e=gob(k),sx=s.gone?60+(i*37)%240:s.x,sy=s.gone?-30:s.y,sw=s.gone?44:s.w,sh=s.gone?16:s.h,tx=90+(i%6)*30,ty=430+Math.floor(i/6)*12;
+      b.x=sx+(tx-sx)*e;b.y=sy+(ty-sy)*e;b.w=sw+(30-sw)*k;b.h=sh+(12-sh)*k;b.st='bridge'});
+    if(p>2.4){const w=gez(Math.min(1,(p-2.4)/1.2));G.L.x=56+110*w;G.R.x=304-110*w;G.L.st=G.R.st=w<1?'run':'celebrate';G.L.lock=G.R.lock=0;
+      if(w>=1&&Math.random()<dt*10)confetti(3,180,380)}
+    else G.L.st=G.R.st='idle';
+    if(p>5)G.msg='Tap to play again',G.mt=9;
+  }else if(G.phase==='lose'){const p=G.pt;G.rope=gez(Math.max(0,1-p/2));G.L.lock=G.R.lock=0;
+    if(p<1.8){G.L.st=G.R.st='confused'}else{G.L.st=G.R.st='walk';G.L.away=G.R.away=1;G.L.x-=60*dt;G.R.x+=60*dt}
+    if(p>4.5){G.phase='over';G.msg='They gave up. Tap to retry',G.mt=99}}
+}
+function gSpawn(){const G=GM,left=G.side===0,sx=left?70:290,sy=372,T=1.3;
+  const tx=G.bonus>0?G.bx+(Math.random()-.5)*50:70+Math.random()*220;
+  G.ball={x:sx,y:sy,vx:(tx-sx)/T,vy:(388-sy-450*T*T)/T,r:7,bounced:false};mood(left?G.L:G.R,'throw',.5);G.side^=1}
+function gBall(dt){const G=GM,b=G.ball;b.vy+=900*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+  if(b.x<7){b.x=7;b.vx=Math.abs(b.vx)}if(b.x>353){b.x=353;b.vx=-Math.abs(b.vx)}
+  const q=b.vy*b.vy-1800*(b.y-388);G.aim=(b.vy>-200&&q>0)?Math.max(56,Math.min(304,b.x+b.vx*((-b.vy+Math.sqrt(q))/900))):180;
+  const by=392+G.dip;
+  if(b.vy>0&&b.y+b.r>=by-4&&b.y<=by+8&&Math.abs(b.x-G.bx)<=40+b.r){b.y=by-4-b.r;b.vy=-(760+Math.random()*30);b.vx=(b.x-G.bx)*4+(Math.random()-.5)*20;G.dv=220;b.bounced=true;
+    if(G.bonus>0){G.bonus=0;G.miss=0;say('Nice catch!');confetti(14,G.bx,by)}
+    mood(G.L,'celebrate',.7);mood(G.R,'celebrate',.7)}
+  for(const k of G.br)if(k.st==='wall'){const nx=Math.max(k.x,Math.min(k.x+k.w,b.x)),ny=Math.max(k.y,Math.min(k.y+k.h,b.y));
+    if((b.x-nx)**2+(b.y-ny)**2<b.r*b.r){k.st='fall';k.vy=-80;k.vx=(k.x+k.w/2-b.x)*1.5;b.vy=Math.max(160,Math.abs(b.vy)*.35);b.vx+=(b.x-(k.x+k.w/2))*2}}
+  if(b.y>480){G.ball=null;G.next=.9;if(!b.bounced)gMiss()}}
+function gMiss(){const G=GM;mood(G.L,'sad',1.2);mood(G.R,'confused',1.2);G.next=1.4;
+  if(G.bonus>0){G.bonus--;if(G.bonus===0){G.phase='lose';G.pt=0;G.msg=''}}
+  else if(++G.miss>=2){G.bonus=2;G.side=0;G.miss=0;say('Two bonus throws!')}}
+/* drawing */
+const grr=(x,y,w,h,r)=>{gx.beginPath();gx.roundRect?gx.roundRect(x,y,w,h,r):gx.rect(x,y,w,h);gx.fill()},gci=(x,y,r)=>{gx.beginPath();gx.arc(x,y,r,0,7);gx.fill()};
+function drawCh(c,dir,col,hair){
+  const t=c.t,st=c.st,mv=st==='walk'||st==='run',ph=Math.sin(t*(st==='run'?16:10)),bob=mv?-Math.abs(ph)*2.5:st==='celebrate'?-Math.abs(Math.sin(t*9))*9:0;
+  gx.save();gx.translate(c.x,430+bob);gx.scale(c.away?-dir:dir,1);gx.lineCap='round';gx.lineWidth=3.5;gx.strokeStyle='#2B2D42';
+  const lg=mv?ph*6:0;gx.beginPath();gx.moveTo(-3,-8);gx.lineTo(-3+lg,0);gx.moveTo(3,-8);gx.lineTo(3-lg,0);gx.stroke();
+  gx.fillStyle=col;grr(-7,-24,14,17,5);gx.strokeStyle='#F2C29B';gx.beginPath();
+  if(st==='hold'){gx.moveTo(5,-20);gx.lineTo(13,-26);gx.moveTo(-5,-20);gx.lineTo(-8,-12)}
+  else if(st==='celebrate'){const w=Math.sin(t*14)*4;gx.moveTo(-5,-20);gx.lineTo(-11,-33+w);gx.moveTo(5,-20);gx.lineTo(11,-33-w)}
+  else if(st==='throw'){gx.moveTo(5,-20);gx.lineTo(12,-34);gx.moveTo(-5,-20);gx.lineTo(-9,-12)}
+  else if(st==='sad'){gx.moveTo(-5,-20);gx.lineTo(-8,-10);gx.moveTo(5,-20);gx.lineTo(8,-10)}
+  else if(st==='confused'){gx.moveTo(5,-20);gx.lineTo(10,-36+Math.sin(t*8)*2);gx.moveTo(-5,-20);gx.lineTo(-8,-11)}
+  else{gx.moveTo(-5,-20);gx.lineTo(-8,-12+ph*3);gx.moveTo(5,-20);gx.lineTo(8,-12-ph*3)}
+  gx.stroke();gx.fillStyle='#F2C29B';gci(0,-32,9);gx.fillStyle=hair;gx.beginPath();gx.arc(0,-34,9.4,Math.PI,0);gx.fill();
+  gx.fillStyle='#2B2D42';gci(-3,-31,1.3);gci(3.2,-31,1.3);gx.strokeStyle='#2B2D42';gx.lineWidth=1.6;gx.beginPath();
+  if(st==='sad')gx.arc(0,-25.5,3,Math.PI*1.1,Math.PI*1.9);else if(st==='confused'){gx.moveTo(-3,-27);gx.lineTo(3,-26)}else if(st==='throw')gx.arc(0,-27,2,0,7);else gx.arc(0,-28,3.2,.15*Math.PI,.85*Math.PI);
+  gx.stroke();gx.restore()}
+function gDraw(){
+  const G=GM;gx.setTransform(GS,0,0,GS,0,0);
+  const gr=gx.createLinearGradient(0,0,0,480);gr.addColorStop(0,'#BFE3FF');gr.addColorStop(1,'#F3F8FF');gx.fillStyle=gr;gx.fillRect(0,0,360,480);
+  const pw=84,ox=(1-G.plat)*pw;for(const x0 of[-ox,360-pw+ox]){gx.fillStyle='#C97B4A';gx.fillRect(x0,430,pw,60);gx.fillStyle='#A86238';for(let i=0;i<5;i++)gx.fillRect(x0,442+i*12,pw,1.5)}
+  for(const b of G.br){if(b.st==='gone')continue;gx.fillStyle=b.col;grr(b.x,b.y,b.w,b.h,3)}
+  if(G.rope>.01){const by=392+G.dip,rx=180+(G.bx-180)*G.rope,ry=G.rope*by;gx.strokeStyle='#6B4F3A';gx.lineWidth=2;gx.beginPath();gx.moveTo(180,0);gx.lineTo(rx,ry);gx.stroke();
+    if(G.rope>.9)for(const c of[G.L,G.R]){const l=c===G.L,free=G.player||G.phase==='lose',hx=free?(l?84:276):c.x+(l?9:-9),hy=free?424:406,ex=G.bx+(l?-36:36);
+      gx.beginPath();gx.moveTo(hx,hy);gx.quadraticCurveTo((hx+ex)/2,Math.max(hy,by)+(free?30:12),ex,by);gx.stroke()}
+    gx.fillStyle='#1F6BFF';grr(G.bx-36,by-4,72,8,4)}
+  if(G.ball){gx.fillStyle='#FF5D5D';gci(G.ball.x,G.ball.y,7);gx.fillStyle='rgba(255,255,255,.7)';gci(G.ball.x-2,G.ball.y-2,2)}
+  drawCh(G.L,1,'#4D96FF','#5B3A29');drawCh(G.R,-1,'#FF8FAB','#2B2D42');
+  for(const p of G.conf){gx.save();gx.translate(p.x,p.y);gx.rotate(p.r);gx.fillStyle=p.c;gx.fillRect(-3,-2,6,4);gx.restore()}
+  gx.textAlign='center';gx.font='700 15px -apple-system,Segoe UI,Roboto,sans-serif';
+  if(G.mt>0&&G.msg){gx.fillStyle='rgba(16,36,74,.8)';gx.fillText(G.msg,180,48)}
+  if(G.paused){gx.fillStyle='rgba(16,36,74,.45)';gx.fillRect(0,0,360,480);gx.fillStyle='#fff';gx.font='800 28px -apple-system,Segoe UI,Roboto,sans-serif';gx.fillText('Paused',180,240)}}
+const gPt=e=>{const r=gc.getBoundingClientRect();return(e.clientX-r.left)/r.width*360};
+gc.onpointerdown=e=>{if(!GM.on||GM.paused)return;
+  if(GM.phase==='play'){GM.drag=true;GM.touch=performance.now()/1000;GM.tx=gPt(e);gc.setPointerCapture(e.pointerId)}
+  else if((GM.phase==='win'&&GM.pt>5)||GM.phase==='over')gReset(true)};
+gc.onpointermove=e=>{if(GM.drag){GM.touch=performance.now()/1000;GM.tx=gPt(e)}};
+gc.onpointerup=gc.onpointercancel=()=>{GM.drag=false};
+function gLoop(ts){if(!GM.on)return;GM.raf=requestAnimationFrame(gLoop);if(ts-GM.last<1000/GM.fps-3)return;
+  const dt=Math.min(.05,(ts-GM.last)/1000||.016);GM.last=ts;if(!GM.paused)gUpdate(dt);gDraw()}
+function gStart(){if(GM.on)return;GM.on=true;GM.paused=false;gReset(false);$('#bfr').classList.add('game');$('#gbar').hidden=false;GM.last=0;gLoop(0)}
+function gStop(){clearTimeout(gTimer);GM.on=false;cancelAnimationFrame(GM.raf);$('#bfr').classList.remove('game','g34');$('#gbar').hidden=true;$('#gview').disabled=true;$('#gdone').classList.remove('on');$('#gpause').textContent='⏸ Pause'}
+$('#gpause').onclick=()=>{GM.paused=!GM.paused;$('#gpause').textContent=GM.paused?'▶ Resume':'⏸ Pause'};
+$('#gsee').onclick=$('#gview').onclick=()=>{gStop();fillOut()};
+$('#gmore').onclick=()=>{$('#gdone').classList.remove('on');GM.paused=false;$('#gpause').textContent='⏸ Pause'};
+
 /* ---------- result ---------- */
 function fillOut(){
-  const R=Pr,V=R.vid;$('#cin').src=I.in.url;$('#cout').src=R.url;
+  gStop();const R=Pr,V=R.vid;$('#cin').src=I.in.url;$('#cout').src=R.url;
   $('#cinc').textContent='Input · '+R.W+' × '+R.H;$('#coutc').textContent='Result · '+R.W+' × '+R.H;
   if(V){$('#vid').src=V.url;$('#vinfo').textContent=`${V.vw} × ${V.vh} · ${V.fps} FPS · ${mb(V.blob.size)} · ${V.mime}`}
   $('#tabs button[data-t=v]').disabled=!V;tab(V?'v':'i');
@@ -468,7 +577,7 @@ $('#tabs').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)tab(
 const ext=t=>t.includes('mp4')?'mp4':t.includes('webm')?'webm':({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[t]||'png');
 $('#vsave').onclick=()=>dl(Pr.vid.blob,'eurekaaa.'+ext(Pr.vid.mime));
 $('#isave').onclick=()=>dl(Pr.blob,(I.in.file.name.replace(/\.[^.]+$/,'')||'photo')+'-eurekaaa.'+ext(Pr.blob.type));
-const home=()=>{if(Pr){if(Pr.vid)URL.revokeObjectURL(Pr.vid.url);URL.revokeObjectURL(Pr.url)}Pr=null;ver++;show('home')};
+const home=()=>{gStop();if(Pr){if(Pr.vid)URL.revokeObjectURL(Pr.vid.url);URL.revokeObjectURL(Pr.url)}Pr=null;ver++;show('home')};
 $('#vnew').onclick=home;$('#inew').onclick=home;
 
 /* ---------- proof & verification (all values computed from actual files) ---------- */
@@ -498,8 +607,8 @@ async function vidProof(){
 const ic=o=>o===true?'<i class="ok">✓</i>':o===false?'<i class="bad">✗</i>':'<i class="na">–</i>';
 const tbl=(rows,h)=>`<table><tr><th>Property</th><th>${h[0]}</th><th>${h[1]}</th></tr>${rows.map(r=>`<tr><td>${r.k}</td><td>${r.i}</td><td>${ic(r.ok)} ${r.o}${r.d?`<small>${r.d}</small>`:''}</td></tr>`).join('')}</table>`;
 function tools(){const cr=I.in.crop||I.out.crop;return`<h4>Files and reports</h4>
- ${cr?`<p class="info" style="color:var(--ink)"><b>Your original images had different resolutions. Download the cropped images to verify the exact files used during processing.</b><br>Used for the transformation: input ${dm(I.in).w} × ${dm(I.in).h}${I.in.crop?' (cropped)':' (original)'} and output ${dm(I.out).w} × ${dm(I.out).h}${I.out.crop?' (cropped)':' (original)'}. Cropped files are exported as PNG so they match the exact pixels used.</p>`:'<p class="info">No cropping was needed. The original files are the exact files used.</p>'}
- <div class="tb"><button data-d="oi">Original input image</button><button data-d="oo">Original output image</button>${I.in.crop?'<button data-d="ci">Cropped input image</button>':''}${I.out.crop?'<button data-d="co">Cropped output image</button>':''}<button data-d="res">Result image</button></div>
+ ${cr?'<p class="info" style="color:var(--ink)"><b>Your original images had different resolutions. Download the images below to verify the exact files used.</b></p>':'<p class="info">No cropping was needed. The original input is the exact file used.</p>'}
+ <div class="tb"><button data-d="ci">Input image${I.in.crop?' (cropped)':''}</button><button data-d="res">Output image</button></div>
  <div class="tb"><button data-d="cp">Copy Verification Report</button><button data-d="vr">Download Verification Report</button></div>
  <div class="tb"><button data-d="lt">Logs TXT</button><button data-d="lj">Logs JSON</button><button data-d="lc">Logs CSV</button><a href="verify.html" target="_blank" rel="noopener">Verify on Website</a></div>
  <p class="fn">On the website, upload the input image used and the result image to compare them independently.</p>`}
@@ -517,8 +626,7 @@ async function mkLog(){const ip=await imgProof(),vp=Pr.vid?await vidProof():null
 function flat(o,p=''){return Object.entries(o).flatMap(([k,v])=>v&&typeof v==='object'?flat(v,p+k+'.'):[[p+k,v]])}
 async function toolClick(d){
   try{
-   if(d==='oi')dl(I.in.file,I.in.file.name);else if(d==='oo')dl(I.out.file,I.out.file.name);
-   else if(d==='ci')dl(await cropPng(I.in),'cropped-input.png');else if(d==='co')dl(await cropPng(I.out),'cropped-output.png');
+   if(d==='ci'){if(I.in.crop)dl(await cropPng(I.in),'cropped-input.png');else dl(I.in.file,I.in.file.name)}
    else if(d==='res')dl(Pr.blob,'result.'+ext(Pr.blob.type));
    else if(d==='cp'){await navigator.clipboard.writeText(await report());toast('Report copied')}
    else if(d==='vr')dl(new Blob([await report()],{type:'text/plain'}),'eurekaaa-verification.txt');
